@@ -227,3 +227,51 @@ test('sales manager cannot access accounts leads', async () => {
     await t.close();
   }
 });
+
+test('duplicate submissions create only one lead and one thank-you email', async () => {
+  const t = await startTestServer();
+
+  try {
+    const body = {
+      name: 'Test Customer',
+      email: 'customer@mail.example',
+      message: 'Interested in your product',
+      team: 'sales',
+      submission_id: 'submission-123',
+    };
+
+    // Simulate two requests for the same form submission.
+    const [firstRes, secondRes] = await Promise.all([
+      t.request('/api/leads', {
+        method: 'POST',
+        body,
+      }),
+      t.request('/api/leads', {
+        method: 'POST',
+        body,
+      }),
+    ]);
+
+    assert.equal(firstRes.status, 201);
+    assert.equal(secondRes.status, 200);
+
+    // Both responses should refer to the same lead.
+    assert.equal(firstRes.body.id, secondRes.body.id);
+
+    // Only one lead should be created.
+    const leadCount = t.db
+      .prepare('SELECT COUNT(*) AS count FROM leads')
+      .get();
+
+    assert.equal(leadCount.count, 1);
+
+    // Only one thank-you email should be created.
+    const emailCount = t.db
+      .prepare('SELECT COUNT(*) AS count FROM outbox')
+      .get();
+
+    assert.equal(emailCount.count, 1);
+  } finally {
+    await t.close();
+  }
+});

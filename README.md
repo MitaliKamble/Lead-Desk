@@ -190,3 +190,40 @@ To be updated after running the complete test suite.
 **Security Improvement:**
 
 Lead access is now checked at the API level for listing leads, viewing lead details, and adding notes.
+
+### Issue 6: Duplicate Lead Submissions and Thank-You Emails
+
+**Problem:**
+
+Some users received the thank-you email twice, and duplicate lead records appeared when they submitted the enquiry form multiple times.
+
+**Root Cause:**
+
+The backend processed every form submission as a new request. It did not check whether the same `submission_id` had already been submitted.
+
+The thank-you email was also sent before inserting the lead, without checking for duplicate submissions.
+
+**Fix Implemented:**
+
+- Added a unique partial index on `leads.submission_id`.
+- Used SQLite conflict handling to prevent duplicate lead insertion.
+- Returned the existing lead ID when a duplicate submission was received.
+- Sent the thank-you email only when a new lead was inserted.
+- Preserved normal submissions that do not contain a `submission_id`.
+
+**Test Added:**
+
+Added a regression test named `duplicate submissions create only one lead and one thank-you email`.
+
+The test simulates two simultaneous requests with the same submission ID and verifies:
+- Only one lead is created.
+- Both responses return the same lead ID.
+- Only one thank-you email is added to the outbox.
+
+**Test Result:**
+
+To be updated after running the complete test suite.
+
+**Expected Improvement:**
+
+Repeated submissions using the same ID should no longer create duplicate leads or duplicate thank-you emails.
