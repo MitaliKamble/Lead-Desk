@@ -77,3 +77,20 @@ Add a new numbered file to `server/migrations/`. The runner records each applied
 - A scheduler calls `POST /api/internal/digest` every day at 9:00 AM IST.
 - The enquiry form is embedded on several client websites. Mobile users on slow connections often tap Send more than once.
 - Migrations `001` to `003` have all been applied in production.
+
+### Issue 1: Late-night leads missing from the daily digest
+
+**Root cause investigated:** The digest calculation used the server's local timezone to calculate the start boundary, while the end boundary explicitly used IST. This made the calculation dependent on the server timezone.
+
+**Fix implemented:**
+- Updated `digestWindow()` to calculate IST calendar dates explicitly.
+- Converted IST midnight boundaries into UTC timestamps.
+- Changed the SQL date filter to a half-open interval (`created_at >= start AND created_at < end`).
+
+**Tests added:**
+- Verified the correct IST date boundaries.
+- Added an integration test proving that a lead submitted at 11:55 PM IST is included in the next morning's digest.
+
+**Test result:** All 6 project tests passed locally.
+
+**Production verification:** The timezone-independent fix has been tested locally. The original production incident's exact cause still needs confirmation against production runtime configuration and data.
