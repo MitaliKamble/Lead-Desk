@@ -38,3 +38,61 @@ test('admin can list leads', async () => {
   assert.equal(res.body.length, 1);
   await t.close();
 });
+
+
+test('stats returns the database count for today in IST', async () => {
+  const now = new Date('2026-12-22T03:30:00.000Z');
+
+  const t = await startTestServer({
+    clock: () => new Date(now),
+  });
+
+  try {
+    const insertLead = t.db.prepare(`
+      INSERT INTO leads (name, email, message, team, created_at)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+
+    // Inside December 22 in IST.
+    insertLead.run(
+      'Customer One',
+      'one@mail.example',
+      'Hello',
+      'sales',
+      '2026-12-21T18:35:00.000Z',
+    );
+
+    insertLead.run(
+      'Customer Two',
+      'two@mail.example',
+      'Hello',
+      'accounts',
+      '2026-12-22T10:00:00.000Z',
+    );
+
+    // Outside December 22 in IST.
+    insertLead.run(
+      'Yesterday Customer',
+      'old@mail.example',
+      'Hello',
+      'sales',
+      '2026-12-21T18:29:59.000Z',
+    );
+
+    insertLead.run(
+      'Tomorrow Customer',
+      'future@mail.example',
+      'Hello',
+      'sales',
+      '2026-12-22T18:30:00.000Z',
+    );
+
+    const res = await t.request('/api/stats');
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, { leadsToday: 2 });
+  } finally {
+    await t.close();
+  }
+});
+

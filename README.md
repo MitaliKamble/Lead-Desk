@@ -94,3 +94,19 @@ Add a new numbered file to `server/migrations/`. The runner records each applied
 **Test result:** All 6 project tests passed locally.
 
 **Production verification:** The timezone-independent fix has been tested locally. The original production incident's exact cause still needs confirmation against production runtime configuration and data.
+
+### Issue 2: Leads Today counter sometimes drops to zero
+
+**Root cause:** The dashboard counter was maintained in a process-level JavaScript variable. AWS Lambda can run multiple instances independently, and instances can freeze or restart. Therefore, the in-memory counter was not shared or persistent.
+
+**Fix implemented:**
+- Removed the in-memory `leadsToday` counter.
+- Replaced it with a database `COUNT(*)` query.
+- Calculated the current day's IST boundaries and converted them to UTC.
+- Used a half-open date range to count only today's leads.
+
+**Test added:** Verified that the stats endpoint counts leads within the current IST day and excludes records outside that day.
+
+**Test result:** All 7 project tests passed locally.
+
+**Production verification:** Local regression tests pass. Live Lambda behavior still needs verification.
