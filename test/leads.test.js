@@ -140,3 +140,90 @@ test('admin can list leads with owner name and notes count', async () => {
   }
 });
 
+test('sales manager cannot access accounts leads', async () => {
+  const t = await startTestServer();
+
+  try {
+    // Create users.
+    addUser(t.db, { id: 1, role: 'manager', team: 'sales' });
+    addUser(t.db, { id: 2, role: 'manager', team: 'accounts' });
+    addUser(t.db, { id: 3, role: 'admin', team: 'sales' });
+
+    // Create one Sales lead and one Accounts lead.
+    const insertLead = t.db.prepare(`
+      INSERT INTO leads (name, email, message, team)
+      VALUES (?, ?, ?, ?)
+    `);
+
+    const salesLead = insertLead.run(
+      'Sales Customer',
+      'sales@mail.example',
+      'Sales enquiry',
+      'sales',
+    );
+
+    const accountsLead = insertLead.run(
+      'Accounts Customer',
+      'accounts@mail.example',
+      'Accounts enquiry',
+      'accounts',
+    );
+
+    const salesLeadId = Number(salesLead.lastInsertRowid);
+    const accountsLeadId = Number(accountsLead.lastInsertRowid);
+
+    // Sales manager should see only Sales leads.
+    const listRes = await t.request('/api/leads', { userId: 1 });
+
+    assert.equal(listRes.status, 200);
+    assert.equal(listRes.body.length, 1);
+    assert.equal(listRes.body[0].team, 'sales');
+
+    // Sales manager can access their own team's lead.
+    const salesDetail = await t.request(
+      `/api/leads/${salesLeadId}`,
+      { userId: 1 },
+    );
+
+    assert.equal(salesDetail.status, 200);
+
+    // Sales manager cannot view an Accounts lead.
+    const accountsDetail = await t.request(
+      `/api/leads/${accountsLeadId}`,
+      { userId: 1 },
+    );
+
+    assert.equal(accountsDetail.status, 404);
+
+    // Sales manager cannot add a note to an Accounts lead.
+    const noteRes = await t.request(
+      `/api/leads/${accountsLeadId}/notes`,
+      {
+        method: 'POST',
+        userId: 1,
+        body: { text: 'Unauthorized note' },
+      },
+    );
+
+    assert.equal(noteRes.status, 404);
+
+    // No unauthorized note should be inserted.
+    const noteCount = t.db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM notes
+      WHERE lead_id = ?
+    `).get(accountsLeadId);
+
+    assert.equal(noteCount.count, 0);
+
+    // Admin should still be able to access the Accounts lead.
+    const adminDetail = await t.request(
+      `/api/leads/${accountsLeadId}`,
+      { userId: 3 },
+    );
+
+    assert.equal(adminDetail.status, 200);
+  } finally {
+    await t.close();
+  }
+});

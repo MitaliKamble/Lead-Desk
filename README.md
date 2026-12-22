@@ -150,3 +150,43 @@ The API now retrieves the required lead information in one SQL statement instead
 **Production Verification:**
 
 The regression tests passed locally. Production performance still needs to be measured to confirm the actual improvement.
+
+### Issue 4: Sales Manager Can See Accounts Leads
+
+**Problem:**
+
+A Sales manager could view leads belonging to the Accounts team, which caused an authorization and data-access issue.
+
+**Root Cause:**
+
+The `leadScope()` function returned `1 = 1` for both admins and managers. This condition allowed managers to access leads from every team instead of restricting them to their own team.
+
+Additionally, the lead details and add-note API routes fetched records using only the lead ID without checking the user's team permissions.
+
+**Fix Implemented:**
+
+- Updated `leadScope()` to allow managers to access only leads belonging to their own team.
+- Kept admin access to all leads.
+- Restricted members to their own team's assigned or unassigned leads.
+- Added a `findAccessibleLead()` helper to check permissions before returning lead details or adding notes.
+- Returned a 404 response when a lead is inaccessible or does not exist.
+
+**Test Added:**
+
+Added a regression test named `sales manager cannot access accounts leads`.
+
+The test verifies that:
+- A Sales manager sees only Sales leads.
+- A Sales manager can access Sales lead details.
+- A Sales manager cannot access Accounts lead details.
+- A Sales manager cannot add notes to Accounts leads.
+- Unauthorized notes are not inserted.
+- Admins can still access Accounts leads.
+
+**Test Result:**
+
+To be updated after running the complete test suite.
+
+**Security Improvement:**
+
+Lead access is now checked at the API level for listing leads, viewing lead details, and adding notes.
