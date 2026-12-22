@@ -110,3 +110,43 @@ Add a new numbered file to `server/migrations/`. The runner records each applied
 **Test result:** All 7 project tests passed locally.
 
 **Production verification:** Local regression tests pass. Live Lambda behavior still needs verification.
+
+### Issue 3: Leads List Takes Several Seconds
+
+**Problem:**
+
+The leads list API was taking several seconds to respond when there were a few hundred leads.
+
+**Root Cause:**
+
+The API was using the N+1 query approach. First, it fetched all leads from the database. Then, for every lead, it executed separate database queries to fetch the owner's name and count the notes.
+
+For example, with 300 leads, the API could execute up to 601 database queries. Since the hosted SQLite database has network latency for each query, this caused slow API responses.
+
+**Fix Implemented:**
+
+- Replaced multiple database queries with a single SQL query.
+- Used `LEFT JOIN` to retrieve the owner's name.
+- Used a correlated subquery to calculate the notes count.
+- Preserved the existing API response fields, including `owner_name` and `notes_count`.
+
+**Test Added:**
+
+Added a regression test named `admin can list leads with owner name and notes count`.
+
+The test verifies that:
+- The leads API returns the correct lead.
+- The correct owner's name is returned.
+- The correct number of notes is returned.
+
+**Test Result:**
+
+All 8 project tests passed successfully using `npm test`.
+
+**Expected Improvement:**
+
+The API now retrieves the required lead information in one SQL statement instead of making separate database round trips for each lead. This should reduce response time, particularly with hosted SQLite.
+
+**Production Verification:**
+
+The regression tests passed locally. Production performance still needs to be measured to confirm the actual improvement.

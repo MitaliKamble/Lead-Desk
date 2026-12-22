@@ -96,3 +96,47 @@ test('stats returns the database count for today in IST', async () => {
   }
 });
 
+
+test('admin can list leads with owner name and notes count', async () => {
+  const t = await startTestServer();
+
+  try {
+    addUser(t.db, { id: 1, role: 'admin', team: 'sales' });
+    addUser(t.db, { id: 2, role: 'member', team: 'sales' });
+
+    const lead = t.db.prepare(`
+      INSERT INTO leads (name, email, message, team, owner_id)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(
+      'Test Customer',
+      'customer@mail.example',
+      'Need information',
+      'sales',
+      2,
+    );
+
+    const leadId = Number(lead.lastInsertRowid);
+
+    t.db.prepare(`
+      INSERT INTO notes (lead_id, author_id, body, content)
+      VALUES (?, ?, ?, ?)
+    `).run(leadId, 2, 'First note', 'First note');
+
+    t.db.prepare(`
+      INSERT INTO notes (lead_id, author_id, body, content)
+      VALUES (?, ?, ?, ?)
+    `).run(leadId, 2, 'Second note', 'Second note');
+
+    const res = await t.request('/api/leads', {
+      userId: 1,
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.length, 1);
+    assert.equal(res.body[0].owner_name, 'User 2');
+    assert.equal(res.body[0].notes_count, 2);
+  } finally {
+    await t.close();
+  }
+});
+
